@@ -32,6 +32,7 @@ const api = {
   grade,
 };
 
+let answeredThisSession = 0;
 function grade(model, { correct, ms = 0, g, skipped, speed }) {
   const s = store.s;
   const day = today();
@@ -72,7 +73,8 @@ function grade(model, { correct, ms = 0, g, skipped, speed }) {
   if (skipped) toast("Skipped: it'll come back soon");
   store.save();
   updateTop();
-  nav.afterAnswers(session.count);
+  answeredThisSession++;
+  nav.afterAnswers(answeredThisSession);
   return { xp, fluent, combo: session.combo };
 }
 

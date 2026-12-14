@@ -324,8 +324,8 @@ export function openProblem(pid, tab = "problem", mock = null) {
     } else haptic(passedAll ? "success" : "error");
     store.save();
     lastRun = { out, cases, all };
-    showResults(q, out, cases, all, passedAll, mock ? null : coach);
     if (mock && all && passedAll) finishMock(true);
+    else showResults(q, out, cases, all, passedAll, mock ? null : coach);
   }
 
   if (mock) {
