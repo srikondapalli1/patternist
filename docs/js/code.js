@@ -1,4 +1,5 @@
 // Code tab: problem list, problem page with an offline Python editor, mock interviews, solution sheet.
+import { openCoach, problemContext } from "./ai.js";
 import { h, toast, sheet, pushPage, highlight, codeBlock, haptic, confetti, fmtMs, fmtClock, DIFF, pick, confirmSheet } from "./ui.js";
 import { C, exampleText } from "./content.js";
 import { store } from "./store.js";
@@ -219,7 +220,32 @@ export function openProblem(pid, tab = "problem", mock = null) {
   const runBtn = h("button", { class: "btn", onclick: () => run(false) }, "▶ Run");
   const subBtn = h("button", { class: "btn primary", onclick: () => run(true) }, "Submit");
   const resetBtn = h("button", { class: "btn ghost", style: { flex: "0 0 auto" }, onclick: () => confirmSheet("Reset code?", "Replace your code with the starter template.", "Reset", () => editor.set(q.starter), true) }, "↺");
-  const runbar = h("div", { class: "runbar" }, mock ? null : resetBtn, runBtn, subBtn);
+  let lastRun = null; // { out, cases, all }
+  const aiBtn = h("button", { class: "btn ai-btn", style: { flex: "0 0 auto" }, "aria-label": "AI coach", onclick: () => coach() }, "✦");
+  const runbar = h("div", { class: "runbar" }, mock ? null : resetBtn, mock ? null : aiBtn, runBtn, subBtn);
+
+  // AI coach for this problem. Context always carries the latest code and run.
+  function coach(prompt, promptLabel) {
+    const failing = lastRun && !(lastRun.out.results && lastRun.out.results.every((r) => r.ok));
+    const passed = lastRun && !failing;
+    const quick = [
+      { label: "Next hint", prompt: "Give me ONE next hint based on where my code is right now. Don't write the fix for me." },
+      failing ? { label: "Why is it failing?", prompt: "Explain why my code fails the failing case. Point at the specific line or idea that's wrong, and don't rewrite the whole solution." } : null,
+      { label: "Review my code", prompt: "Review my code like an interviewer: is it correct (which edge cases might break it), what are its time and space complexity, and is there a cleaner or more optimal way? Be brief." },
+      { label: "Explain the approach", prompt: "Explain the optimal approach and the key insight in plain words, without giving me code." },
+    ].filter(Boolean);
+    openCoach({
+      title: "✦ " + q.title,
+      context: problemContext(q, { code: editor.value, out: lastRun && lastRun.out, cases: lastRun && lastRun.cases }),
+      prompt, promptLabel, quick,
+      effort: "low",
+      fallback: () => [
+        h("div", null, h("b", null, "Pattern: "), C.pat[q.pat].name, " · ", q.sig.join(" · ")),
+        h("div", { style: { marginTop: "6px" } }, h("b", null, "Insight: "), q.ins),
+      ],
+    });
+    return passed;
+  }
   const codePane = h("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } },
     h("div", { class: "row", style: { padding: "6px 12px", minHeight: "26px" } }, status), editor.el, editor.bar, runbar);
 
@@ -297,7 +323,8 @@ export function openProblem(pid, tab = "problem", mock = null) {
       if (firstTime && isSaved(q.id)) { saveToggle(q.id); }
     } else haptic(passedAll ? "success" : "error");
     store.save();
-    showResults(q, out, cases, all, passedAll);
+    lastRun = { out, cases, all };
+    showResults(q, out, cases, all, passedAll, mock ? null : coach);
     if (mock && all && passedAll) finishMock(true);
   }
 
@@ -336,7 +363,17 @@ export function openProblem(pid, tab = "problem", mock = null) {
       h("h2", { style: { fontSize: "13px", textTransform: "uppercase", letterSpacing: ".08em", color: "var(--muted)", margin: "18px 0 4px" } }, "Honest self-check"),
       toggle("plan", "Explained the approach before coding"), toggle("complexity", "Stated time & space complexity"),
       toggle("edge", "Handled edge cases (empty, one item, duplicates)"), toggle("clean", "Code was clean on the first pass"),
-      h("button", { class: "btn primary block", style: { marginTop: "14px" }, onclick: () => {
+      h("button", { class: "btn block ai-cta", style: { marginTop: "14px" }, onclick: () => openCoach({
+        title: "✦ Interviewer feedback",
+        context: problemContext(q, { code: editor.value, out: lastRun && lastRun.out, cases: lastRun && lastRun.cases, mock: true }) +
+          `\n\nThis was a timed mock interview: ${mock.minutes} minutes allowed, ${fmtClock(ms)} used, all tests ${passed ? "passed" : "not passed"}.` +
+          `\nThe candidate's spoken/typed plan before coding:\n${mock.plan ? mock.plan : "(none written)"}`,
+        prompt: "Act as the interviewer giving me a debrief. Start with a verdict (Strong hire / Hire / Lean no hire / No hire) and one sentence why. Then three short bullets: communication of the approach, correctness and edge cases, complexity. End with the single thing I should practice next.",
+        promptLabel: "Debrief my mock interview",
+        effort: "medium",
+        fallback: () => h("div", null, "Use the honest self-check below; it works offline."),
+      }) }, "✦ Interviewer feedback"),
+      h("button", { class: "btn primary block", style: { marginTop: "8px" }, onclick: () => {
         store.s.mocks.push({ pid: q.id, at: opened, ms, passed: !!passed, plan: mock.plan || "", checks });
         store.save();
         sh.close();
@@ -353,7 +390,7 @@ export function openProblem(pid, tab = "problem", mock = null) {
   page.close = () => { offStatus(); _close(); };
 }
 
-function showResults(q, out, cases, all, passedAll) {
+function showResults(q, out, cases, all, passedAll, coach) {
   const body = h("div", { class: "results" });
   if (out.timeout) {
     body.append(h("div", { class: "status-line err" }, "Time limit exceeded"), h("p", { class: "muted" }, "Your code ran for over 6 seconds. Look for an infinite loop or a missing pointer move."));
@@ -375,7 +412,16 @@ function showResults(q, out, cases, all, passedAll) {
         r.stdout ? h("pre", null, "stdout:\n" + r.stdout) : null));
     });
   }
-  sheet(all ? "Submission" : "Run", body);
+  let rs;
+  if (coach) {
+    const ask = passedAll
+      ? ["✦ Review my code", "Review my code like an interviewer: is it correct (which edge cases might break it), what are its time and space complexity, and is there a cleaner or more optimal way? Be brief."]
+      : ["✦ Why is it failing?", out.timeout
+          ? "My code hit the time limit. Explain the likely cause (infinite loop or too slow) and point at the line or idea to fix. Don't rewrite the solution."
+          : "Explain why my code fails. Point at the specific line or idea that's wrong, and don't rewrite the whole solution."];
+    body.append(h("button", { class: "btn block ai-cta", style: { marginTop: "12px" }, onclick: () => { rs.close(); coach(ask[1], ask[0].slice(2)); } }, ask[0]));
+  }
+  rs = sheet(all ? "Submission" : "Run", body);
 }
 
 // ---------------- Mock interview ----------------

@@ -2,6 +2,7 @@
 //   { el, gradeable, answered, onActive(), onInactive(), skip() }
 import { h, haptic, highlight, codeBlock, shuffle, pick, fmtMs, ICONS, DIFF, confetti } from "./ui.js";
 import { C } from "./content.js";
+import { hasKey, openCoach } from "./ai.js";
 import { speedRoundQuestions } from "./scheduler.js";
 import { store, today, streak } from "./store.js";
 
@@ -199,6 +200,23 @@ function thinkFirst(foot, delayMs, label, onReveal) {
   };
 }
 
+// "Explain" button shown on a wrong answer when the AI coach is set up.
+function explainBtn(q, picked) {
+  if (!hasKey() || !picked || picked === q.pat) return null;
+  const right = C.pat[q.pat], wrong = C.pat[picked];
+  return h("button", { class: "btn sm block ai-cta", style: { marginTop: "8px" }, onclick: (e) => {
+    e.stopPropagation();
+    openCoach({
+      title: "✦ Why " + right.short + "?",
+      context: `Problem: ${q.lc}. ${q.title}\nStatement: ${q.body}\nCorrect pattern: ${right.name}\nKey insight: ${q.ins}\nSignals: ${q.sig.join("; ")}`,
+      prompt: `In a pattern-recognition drill I guessed "${wrong.name}" but the answer is "${right.name}". In under 90 words: what in the problem statement should have tipped me off, and why doesn't ${wrong.name} fit here? End with a one-line rule of thumb.`,
+      promptLabel: `Why ${right.short}, not ${wrong.short}?`,
+      effort: "low",
+      fallback: () => h("div", null, right.when),
+    });
+  } }, `✦ Why ${right.short}, not ${wrong.short}?`);
+}
+
 // ---------- Card: which pattern? ----------
 function cardId(model, api) {
   const q = C.prob[model.pid];
@@ -233,6 +251,7 @@ function cardId(model, api) {
       ];
       if (!ok && picked && q.trap && picked === q.trap[0]) parts.push(box("Why not " + C.pat[picked].short, q.trap[1], "why"));
       else if (!ok && picked && C.pat[picked]) parts.push(box("You picked " + C.pat[picked].short, C.pat[picked].when, "why"));
+      if (!ok && !skipped) parts.push(explainBtn(q, picked));
       parts.push(swipeHint());
       s.foot.append(h("div", { class: "reveal", "--pc": p.color }, parts));
     }, skipped ? 0 : 380);
@@ -287,9 +306,9 @@ function cardNear(model, api) {
   const opts = shuffle([q.pat, trap]);
   const ctl = { el: s.card, gradeable: true, answered: false };
   s.foot.append(h("div", { class: "kicker", style: { textAlign: "center" } }, `${C.pat[opts[0]].short} or ${C.pat[opts[1]].short}?`));
-  const choice = mcq(s, { labels: opts.map((x) => C.pat[x].name), answer: opts.indexOf(q.pat), onPick: (i, ok) => finish(ok) });
+  const choice = mcq(s, { labels: opts.map((x) => C.pat[x].name), answer: opts.indexOf(q.pat), onPick: (i, ok) => finish(ok, false, opts[i]) });
   s.foot.append(choice.el);
-  function finish(ok, skipped) {
+  function finish(ok, skipped, picked) {
     ctl.answered = true;
     const res = api.grade(model, { correct: ok, ms: ring.stop(), skipped });
     s.setColor(C.pat[q.pat].color);
@@ -299,7 +318,8 @@ function cardNear(model, api) {
       s.foot.append(h("div", { class: "reveal", "--pc": C.pat[q.pat].color },
         verdict(ok, skipped ? "Skipped" : C.pat[q.pat].name, skipped ? "" : metaLine(res)),
         h("div", { class: "kicker" }, `#${q.lc} ${q.title}`),
-        box("Why not " + C.pat[trap].short, why, "why"), box("Key insight", q.ins), swipeHint()));
+        box("Why not " + C.pat[trap].short, why, "why"), box("Key insight", q.ins),
+        !ok && !skipped ? explainBtn(q, picked) : null, swipeHint()));
     }, skipped ? 0 : 380);
   }
   ctl.onActive = () => ring.start();

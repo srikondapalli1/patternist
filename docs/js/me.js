@@ -4,6 +4,7 @@ import { C, patternMastery, patternSeen } from "./content.js";
 import { store, today, todayKey, streak } from "./store.js";
 import { dueCount } from "./scheduler.js";
 import { nav } from "./nav.js";
+import { hasKey, aiCfg, MODELS, openAiSettings } from "./ai.js";
 
 const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
@@ -70,7 +71,8 @@ export function renderMeTab(container) {
   view.append(h("div", { class: "panel", style: { paddingTop: "2px", paddingBottom: "2px" } },
     setting("New cards per day", "More = faster coverage, bigger review load later", h("div", { class: "stepper" }, h("button", { onclick: () => step(-5) }, "−"), newVal, h("button", { onclick: () => step(5) }, "+"))),
     setting("Think-first pause", "Options appear after a pause so you recall instead of recognise", delaySeg),
-    setting("Haptics", "Taps on answers (iPhone with iOS 18+)", hapt)));
+    setting("Haptics", "Taps on answers (iPhone with iOS 18+)", hapt),
+    aiRow()));
 
   // Data
   view.append(h("h2", null, "Your data"));
@@ -93,6 +95,18 @@ export function renderMeTab(container) {
       h("p", { class: "small" }, "To install: open this page in Safari, tap ", h("b", null, "Share"), " → ", h("b", null, "Add to Home Screen"), ". It then opens full-screen and works in airplane mode."),
     h("p", { class: "faint small", style: { marginBottom: 0 } }, `${C.problems.length} problems · ${C.cards.length} cards · version ${window.__VERSION__ || "dev"}`)));
   container.append(view);
+}
+
+function aiRow() {
+  const sub = h("div");
+  const btn = h("button", { class: "btn sm", onclick: () => openAiSettings(draw) });
+  const draw = () => {
+    const m = MODELS.find((x) => x.id === aiCfg().model) || MODELS[0];
+    sub.textContent = hasKey() ? `On · Claude ${m.name} · online only` : "Optional. Hints, debugging help and mock feedback when you're online";
+    btn.textContent = hasKey() ? "Manage" : "Set up";
+  };
+  draw();
+  return h("div", { class: "setting" }, h("div", { class: "t" }, h("div", null, "✦ AI coach"), sub), btn);
 }
 
 function stat(v, label) { return h("div", { class: "stat" }, h("b", null, String(v)), h("span", null, label)); }

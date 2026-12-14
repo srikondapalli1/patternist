@@ -36,6 +36,19 @@ and it works with no network at all, including running your Python solutions.
 - **Progress**: streaks, heatmap, recognition speed, settings, and
   backup/restore.
 
+- **✦ AI coach (optional, online only)**: available after you add your own
+  Anthropic API key in **Progress → AI coach**. It offers:
+  - "Why is it failing?" and code review on the results screen
+  - next-hint and approach chips on every problem (the ✦ button)
+  - interviewer feedback after a mock
+  - "Why X, not Y?" on pattern cards you get wrong
+
+  It uses Claude Opus 5.5 by default, and you can switch to Sonnet or Haiku in
+  settings. The key is stored only on your phone and isn't included in
+  backups. Set a monthly spend limit on it in the Anthropic Console. With no
+  connection, every AI button falls back to the built-in hints, so the app never
+  depends on AI.
+
 Progress lives only in this device's browser storage. Use **Progress →
 Export backup** now and then.
 
@@ -58,4 +71,6 @@ numbers are given for reference only.
 ## Credits
 
 Python runtime: [Pyodide](https://pyodide.org) (MPL-2.0), vendored in
-`docs/pyodide/`.
+`docs/pyodide/`. Claude API client: the official
+[Anthropic TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript)
+(MIT), bundled into `docs/vendor/anthropic-sdk.mjs`.
